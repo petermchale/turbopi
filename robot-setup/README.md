@@ -184,6 +184,7 @@ but **not** the cells.
 |---|---|
 | `FAULTY-CARD-READER.md` | **Read before using the small USB card reader.** It is broken and makes healthy cards look dead. |
 | `connection-scripts/` | Working helper scripts (see below) |
+| `motor-test.py` | Runs on the robot. Spins each motor alone, to find a wheel that isn't turning. Lift the wheels off the ground first. |
 | `august-2026-lockout-recovery/` | Crisis tooling and notes from the August 2026 lockout |
 | `photos/` | Photos of the hardware, LEDs, ports |
 
