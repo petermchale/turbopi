@@ -26,10 +26,40 @@ it goes forward, slides right, backs up, then slides left.
 
 4. **Ctrl+C** stops the motors at any time.
 
-**Driving without the cable.** The program waits 5 seconds (`START_DELAY`)
-before moving, so you can unplug the ethernet cable and put the robot down.
-Unplugging ends your login, which would normally stop the program too, so
-start it with `nohup` to keep it running:
+### Over Wi-Fi, with no cable (the easiest way)
+
+The robot runs its own Wi-Fi hotspot, so it can drive freely while you stay
+logged in, and Ctrl+C still works.
+
+1. Unplug the ethernet cable.
+2. On the Mac, join the robot's Wi-Fi network (the `HW-` name in
+   `local-config.sh`; the password is `hiwonder`).
+3. If you changed `square.py`, copy it across (from the repo root):
+
+   ```bash
+   scp -i ~/.ssh/turbopi_ed25519 projects/drive-a-square/square.py pi@192.168.149.1:~/square.py
+   ```
+
+4. Log in with `turbopi-wifi` (no password needed), then:
+
+   ```bash
+   sudo python3 square.py
+   ```
+
+   The program waits 5 seconds (`START_DELAY`) before moving, which is time
+   to put the robot down.
+5. When you're done, switch the Mac back to your home Wi-Fi.
+
+**While the Mac is on the robot's hotspot it has no internet**, and the robot
+has none either. That's fine for running programs; switch back to home Wi-Fi to
+look things up or install anything.
+
+### Unplugging the cable after starting
+
+If you'd rather stay on the ethernet route, the 5-second delay also gives you
+time to unplug the cable once the program has started. Unplugging ends your
+login, which would normally stop the program too, so start it with `nohup` to
+keep it running:
 
 ```bash
 sudo nohup python3 square.py &
