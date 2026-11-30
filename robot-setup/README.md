@@ -64,6 +64,34 @@ the function flushes the entry for you. A *static* ARP entry does not help.
 
 ---
 
+## Shutting down
+
+**Never just switch the power off while the Pi is running** — it can corrupt
+the SD card, and with the USB card reader broken (`FAULTY-CARD-READER.md`) a
+corrupted card is hard to recover.
+
+1. While logged in (either route):
+
+   ```bash
+   sudo shutdown -h now
+   ```
+
+   Your login drops straight away. That is normal.
+
+   *Not logged in?* Hold **KEY2** on the HiWonder board (reachable through the
+   hole in the top cover) for a couple of seconds instead. **Not KEY1** — that
+   runs a self-test that spins every motor.
+2. **Wait about 20 seconds**, until the small green ACT LED on the Pi stops
+   flickering and stays dark for a few seconds. The red PWR LED stays on; that
+   is fine.
+3. Switch off the **HiWonder board** power switch.
+4. Switch off the **battery box** switch.
+
+To start up again, do it in reverse: battery box switch, then board switch.
+The robot beeps when it has finished booting.
+
+---
+
 ## If the robot seems dead
 
 **Charge the battery first, before suspecting anything else.**
