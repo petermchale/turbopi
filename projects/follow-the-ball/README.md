@@ -3,14 +3,18 @@
 ## What does it do?
 
 The robot watches through its camera for a brightly coloured object (red by
-default). When it spots one, it lights up its RGB LEDs in that colour and
-turns its camera head (pan and tilt servos) to follow the object as you move
-it around. The wheels stay still, so you can run this right on a table.
+default). When it spots one, it lights up its RGB LEDs in that colour,
+optionally beeps (`BEEP_ON_SPOT`, off by default), and turns its camera head
+(pan and tilt servos) to follow the object as you move it around. When the
+head pans far left or right, the wheels spin the chassis in place to face the
+object (`FOLLOW_WITH_WHEELS = True`; set it to `False` for head-only tabletop
+mode).
 
 ## How do you run it?
 
-1. Put the robot on a table or the floor where the camera has a clear view,
-   and grab something brightly **red** (a ball, a Lego brick, a red cup).
+1. Put the robot on the **floor** where the camera has a clear view (or set
+   `FOLLOW_WITH_WHEELS = False` in `follow.py` to run on a table), and grab
+   something brightly **red** (a ball, a Lego brick, a red cup).
 2. Copy the program onto the robot (run this on the Mac, from the repo root):
 
    ```bash
@@ -28,7 +32,8 @@ it around. The wheels stay still, so you can run this right on a table.
 
 4. Hold the red object in front of the camera and move it slowly left, right,
    up, and down.
-5. **Ctrl+C** turns off the LEDs, re-centers the camera head, and exits.
+5. **Ctrl+C** stops the motors, turns off the buzzer and LEDs, re-centers the
+   camera head, and exits.
 
 ### Over Wi-Fi, with no cable
 
@@ -60,28 +65,38 @@ it around. The wheels stay still, so you can run this right on a table.
    matching `TARGET_COLOR`.
 2. It picks the biggest matching blob and finds its center `(cx, cy)`.
 3. It measures how far `(cx, cy)` is from the middle of the picture `(320, 240)`
-   and nudges the two head servos a small step toward it:
+   and smoothly steers the two head servos toward it:
    - **Servo 2** pans left and right (clamped to `800–2200` µs).
    - **Servo 1** tilts up and down (clamped to `800–1900` µs).
+   - *(Why µs for angles? Hobby PWM servos encode angle as electrical pulse
+     duration: `500` µs ≈ 0°, `1500` µs ≈ 90° center, `2500` µs ≈ 180°, so
+     roughly `11` µs ≈ 1°.)*
+4. If `FOLLOW_WITH_WHEELS` is `True` and the head pans more than
+   `WHEEL_DEAD_ZONE` µs off-center, `mecanum.MecanumChassis().set_velocity(...)`
+   spins the chassis in place to bring the body back in line with the head.
+   If `BEEP_ON_SPOT` is `True`, a short non-blocking beep sounds the first time
+   the object is spotted (with a cooldown so brief flickers don't spam-beep).
 
 ## Challenges, easiest first
 
 1. Change `TARGET_COLOR` to `'green'` or `'blue'` and test with a matching toy.
 2. Experiment with `TRACK_SPEED`. What happens if you make it too big (like
    `6.0`)? What happens if you make it very small (like `0.8`)?
-3. Make the robot **beep once** (`Board.setBuzzer(1); time.sleep(0.1); Board.setBuzzer(0)`)
-   the first moment it spots the ball.
+3. ~~Make the robot **beep once** the first moment it spots the ball.~~
+   *(Implemented — set `BEEP_ON_SPOT = True` in `follow.py` to enable.)*
 4. Make the head **search** by slowly sweeping left and right when it hasn't
    seen the ball for 3 seconds.
-5. **Follow with the wheels too:** when the head pans far to the left or right,
-   turn the robot's chassis with `mecanum.MecanumChassis().set_velocity(...)`
-   to face the ball (put it on the floor first!).
+5. ~~**Follow with the wheels too:** turn the robot's chassis to face the ball.~~
+   *(Implemented — controlled by `FOLLOW_WITH_WHEELS`, `WHEEL_DEAD_ZONE`,
+   `TURN_GAIN`, and `MAX_TURN_SPEED`.)*
+6. **Chase the ball:** use the blob's `radius` to drive forward when the ball
+   is far away (small radius) and back up when it gets too close (large radius).
 
 ## What did we learn?
 
 - **HiWonder's background `TurboPi.py` service does not lock `/dev/video0`
   while idle**, so you can open the camera directly without stopping it (as
-  long as the phone app isn't actively streaming).
+  long as the WonderPi phone app isn't actively streaming).
 - **Tilt (servo 1) moves in the opposite direction to image Y**, and has
   tighter mechanical limits (`800–1900`) than pan (`800–2200`), because the
   camera mount can hit the chassis if tilted too far.
@@ -103,6 +118,10 @@ it around. The wheels stay still, so you can run this right on a table.
   (calibrated `servo1: 1535`), because `ColorTracking.py` is tuned for a ball
   on the floor. Stepping `servo1` down manually confirmed `800` tilts cleanly
   upward without hitting the mount or straining the cable.
+- **A persistent beep that keeps going after killing the script is the
+  low-battery alarm**, not stuck Python code: at `7099 mV` idle (`Board.getBattery()`),
+  spinning the wheel motors dips the 18650 cells under ~7.0 V, triggering the
+  HiWonder board's low-voltage warning and making the motors weak/uneven.
 
 ## Where this came from
 

@@ -15,6 +15,7 @@ import yaml
 # HiWonder's code lives in /home/pi/TurboPi. This line tells Python where to find it.
 sys.path.append('/home/pi/TurboPi/')
 import HiwonderSDK.Board as Board
+import HiwonderSDK.mecanum as mecanum
 
 # ---- Things to change and experiment with ----------------------------------
 TARGET_COLOR = 'red'    # 'red', 'green', or 'blue' (from lab_config.yaml)
@@ -27,6 +28,14 @@ VEL_SMOOTHING = 0.55    # 0..1: smooths servo acceleration (lower = softer brack
 SERVO_INTERVAL = 0.04   # send servo updates at 25 Hz (avoids I2C/servo chatter)
 SERVO_MOVE_MS = 55      # servo glide time (ms), slightly longer than SERVO_INTERVAL
 MIN_SERVO_STEP = 4      # ignore tiny <4 us nudges that rattle the gears
+BEEP_ON_SPOT = False    # beep once when the robot first spots the object
+BEEP_DURATION = 0.1     # beep length in seconds
+BEEP_COOLDOWN = 1.0     # minimum seconds between beeps (avoids rapid beeping on flicker)
+FOLLOW_WITH_WHEELS = True  # turn the chassis when the head pans far left/right (put on floor!)
+WHEEL_DEAD_ZONE = 180   # pan offset (us) from center before the wheels start turning
+TURN_GAIN = 0.0006      # chassis spin speed per us of pan offset
+MAX_TURN_SPEED = 0.22   # max chassis spin rate (gentle enough to stay controlled)
+TURN_SIGN = -1          # flip to 1 if the robot turns away from the object instead of toward it
 # ----------------------------------------------------------------------------
 
 WIDTH, HEIGHT = 640, 480
@@ -66,7 +75,22 @@ tilt = float(CENTER_TILT)
 pan = float(CENTER_PAN)
 last_sent_tilt = CENTER_TILT
 last_sent_pan = CENTER_PAN
+chassis = mecanum.MecanumChassis()
+last_spin = 0.0
 cap = None
+
+
+def set_wheels(spin):
+    """Spin the chassis in place (0 stops all motors), avoiding redundant I2C writes."""
+    global last_spin
+    spin = 0.0 if abs(spin) < 0.02 else round(spin, 2)
+    if spin == last_spin:
+        return
+    if spin == 0.0:
+        chassis.set_velocity(0, 0, 0)
+    else:
+        chassis.set_velocity(0, 90, spin)
+    last_spin = spin
 
 
 def set_leds(r, g, b):
@@ -81,7 +105,9 @@ def center_head():
 
 
 def stop(*args):
-    """Turn off LEDs, re-center the camera head, and close the camera."""
+    """Stop motors, turn off buzzer/LEDs, re-center the camera head, and close the camera."""
+    chassis.set_velocity(0, 0, 0)
+    Board.setBuzzer(0)
     set_leds(0, 0, 0)
     center_head()
     if cap is not None:
@@ -145,11 +171,15 @@ center_head()
 time.sleep(0.5)
 
 print(f'Looking for {TARGET_COLOR}... hold something {TARGET_COLOR} in front of the camera.')
+if FOLLOW_WITH_WHEELS:
+    print('Wheel following is ON — make sure the robot is on the floor!')
 print('Press Ctrl+C to stop.')
 
 last_print = 0.0
 last_time = time.time()
 last_servo_time = 0.0
+last_beep_time = 0.0
+buzzer_off_time = None
 seeing = False
 failed_reads = 0
 smooth_x = None
@@ -158,10 +188,16 @@ vel_pan = 0.0
 vel_tilt = 0.0
 
 while True:
+    now = time.time()
+    if buzzer_off_time is not None and now >= buzzer_off_time:
+        Board.setBuzzer(0)
+        buzzer_off_time = None
+
     ok, frame = cap.read()
     if not ok or frame is None:
         failed_reads += 1
         if failed_reads >= 10:
+            set_wheels(0.0)
             if seeing:
                 set_leds(0, 0, 0)
                 seeing = False
@@ -194,6 +230,10 @@ while True:
         if not seeing:
             r, g, b = RGB_COLORS.get(TARGET_COLOR, (255, 255, 255))
             set_leds(r, g, b)
+            if BEEP_ON_SPOT and (now - last_beep_time >= BEEP_COOLDOWN):
+                Board.setBuzzer(1)
+                buzzer_off_time = now + BEEP_DURATION
+                last_beep_time = now
             seeing = True
             smooth_x, smooth_y = raw_x, raw_y
         else:
@@ -227,12 +267,22 @@ while True:
                 last_sent_pan = target_pan
             last_servo_time = now
 
+        # Turn the chassis to face the object whenever the head pans far off-center.
+        if FOLLOW_WITH_WHEELS:
+            pan_offset = pan - CENTER_PAN
+            if abs(pan_offset) > WHEEL_DEAD_ZONE:
+                spin = clamp(TURN_SIGN * pan_offset * TURN_GAIN, -MAX_TURN_SPEED, MAX_TURN_SPEED)
+                set_wheels(spin)
+            else:
+                set_wheels(0.0)
+
         if now - last_print > 0.4:
-            print(f'Seeing {TARGET_COLOR} at ({int(smooth_x):3d}, {int(smooth_y):3d})  size={radius:3d}  pan={last_sent_pan} tilt={last_sent_tilt}')
+            print(f'Seeing {TARGET_COLOR} at ({int(smooth_x):3d}, {int(smooth_y):3d})  size={radius:3d}  pan={last_sent_pan} tilt={last_sent_tilt} spin={last_spin:+.2f}')
             last_print = now
     else:
         vel_pan = 0.0
         vel_tilt = 0.0
+        set_wheels(0.0)
         if seeing:
             set_leds(0, 0, 0)
             seeing = False
