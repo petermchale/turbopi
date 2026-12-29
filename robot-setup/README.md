@@ -166,13 +166,23 @@ under-voltage has occurred since boot.
 ### Charging
 
 The cells come **out** of the robot and into the two-bay USB charger — there
-is no in-place charging port. Red means charging, green means done, per bay.
-Switch the robot off before removing cells, and note the orientation; the
-holder is marked ⊕ and ⊖, and the two bays face in opposite directions
-because they are wired in series.
+is no in-place charging port. Red means charging, green means done, per bay;
+a full charge from flat takes roughly **3–4 hours** (~2–2.5 hours on a 5 V / 2 A
+wall adapter). Remove the cells or unplug the charger once both bays turn
+green rather than leaving them in indefinitely. Switch the robot off before
+removing cells, and note the orientation; the holder is marked ⊕ and ⊖, and
+the two bays face in opposite directions because they are wired in series.
 
-If one bay stays red for hours while the other goes green, that cell is
-degraded. Replace **both** — never run a new cell in series with a tired one.
+**An open-circuit bay also shows green.** If one bay shows green immediately
+on a depleted cell, swap the two cells between bays:
+
+- If green **stays on the same bay**, that bay is not making contact or is
+  faulty — unplug the charger and inspect the spring/contact tab (on
+  2026-12-29 a bent spring tab left one bay open-circuit, so only one cell
+  was charging and the pack sat at `7099 mV` idle).
+- If one bay stays red for hours while the other goes green (and follows the
+  **cell** when swapped), that cell is degraded. Replace **both** — never run
+  a new cell in series with a tired one.
 
 ### Buying replacements
 
