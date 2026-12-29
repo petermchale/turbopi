@@ -2,7 +2,10 @@
 
 Things we build with the robot. One directory per project.
 
-Nothing here yet — this is where the kids' projects will go.
+| Project | What it does |
+|---|---|
+| [`drive-a-square/`](drive-a-square/) | Drives around a square without turning around, using the mecanum wheels to slide sideways. |
+| [`follow-the-ball/`](follow-the-ball/) | Uses the camera and pan/tilt servos to follow a brightly coloured object, lighting up the RGB LEDs when it sees it. |
 
 ## Adding one
 

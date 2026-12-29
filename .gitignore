@@ -22,3 +22,7 @@ robot-setup/photos/IMG_20260829_190605071_HDR.jpg
 # Test-run videos: large, and may show the house. Kept locally only.
 *.mp4
 *.mov
+
+# Python bytecode
+__pycache__/
+*.pyc

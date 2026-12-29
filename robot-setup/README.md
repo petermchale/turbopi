@@ -17,9 +17,17 @@ Machine-specific values (your robot's MAC, the hotspot name) live in
 `local-config.sh` in the repo root, which is gitignored — copy `local-config.example.sh` to it
 and fill it in. The scripts in `connection-scripts/` read from it.
 
-Two shell functions are defined in **`~/.bash_profile`** (login shell is bash,
-not zsh). Both authenticate with the key `~/.ssh/turbopi_ed25519`, so **neither
-ever asks for the robot's password**.
+Shell helper functions (`turbopi-ethernet`, `turbopi-wifi`, `turbopi-scp`) live
+in [`connection-scripts/shell-helpers.sh`](connection-scripts/shell-helpers.sh)
+and read from `local-config.sh`. Source it from your `~/.bash_profile` or
+`~/.zshrc`:
+
+```bash
+source ~/turbopi/robot-setup/connection-scripts/shell-helpers.sh
+```
+
+All of them authenticate with the key in `PI_KEY` (`~/.ssh/turbopi_ed25519`),
+so **none ever asks for the robot's password**.
 
 ### `turbopi-ethernet` — over the cable
 
@@ -220,6 +228,7 @@ but **not** the cells.
 
 | Script | Does |
 |---|---|
+| `shell-helpers.sh` | Source from `~/.bash_profile` or `~/.zshrc` to get `turbopi-ethernet`, `turbopi-wifi`, and `turbopi-scp` |
 | `reboot-verify.sh` | Reboots the robot, waits for it, then reports disk/locale/time |
 | `verify-locale.sh` | Read-only health check over SSH |
 | `probe.sh` | Packet capture + probes, for when the robot seems unreachable |
