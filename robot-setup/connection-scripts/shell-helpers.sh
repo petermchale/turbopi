@@ -13,6 +13,7 @@
 #   turbopi-scp <file> [dest]     -> copy a file to the Pi over USB ethernet
 #   turbopi-wifi                  -> interactive shell over the robot's hotspot
 #   turbopi-wifi 'df -h /'        -> run one command over the robot's hotspot
+#   turbopi-battery [--wifi]      -> check battery pack voltage and under-voltage flags
 
 if [ -n "${BASH_SOURCE[0]:-}" ]; then
     _TURBOPI_HELPERS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -81,4 +82,10 @@ turbopi-scp() {
 turbopi-wifi() {
     _turbopi_load_config || return 1
     ssh -i "$PI_KEY" -o IdentitiesOnly=yes -o ConnectTimeout=5 "pi@$PI_IP_WIFI" "$@"
+}
+
+# Check battery pack voltage (Board.getBattery) and Pi under-voltage flags.
+# Usage: turbopi-battery [--wifi]
+turbopi-battery() {
+    "$_TURBOPI_HELPERS_DIR/check-battery.sh" "$@"
 }

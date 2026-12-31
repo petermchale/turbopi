@@ -25,4 +25,7 @@ Keep anything machine-specific — addresses, passwords, paths — out of the
 project and in `local-config.sh` at the repo root, which is gitignored.
 
 See [`../robot-setup/README.md`](../robot-setup/README.md) for how to connect
-to the robot in the first place.
+to the robot in the first place. Before running a motor or camera session,
+check battery health with `turbopi-battery` (or
+`./robot-setup/connection-scripts/check-battery.sh`) — see
+[Checking battery health](../robot-setup/README.md#checking-battery-health).

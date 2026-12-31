@@ -17,8 +17,9 @@ Machine-specific values (your robot's MAC, the hotspot name) live in
 `local-config.sh` in the repo root, which is gitignored — copy `local-config.example.sh` to it
 and fill it in. The scripts in `connection-scripts/` read from it.
 
-Shell helper functions (`turbopi-ethernet`, `turbopi-wifi`, `turbopi-scp`) live
-in [`connection-scripts/shell-helpers.sh`](connection-scripts/shell-helpers.sh)
+Shell helper functions (`turbopi-ethernet`, `turbopi-wifi`, `turbopi-scp`,
+`turbopi-battery`) live in
+[`connection-scripts/shell-helpers.sh`](connection-scripts/shell-helpers.sh)
 and read from `local-config.sh`. Source it from your `~/.bash_profile` or
 `~/.zshrc`:
 
@@ -163,6 +164,28 @@ Confirm it from the Pi, which records throttling events:
 `0x0` means clean. Bit 0 set means under-voltage right now; bit 16 means
 under-voltage has occurred since boot.
 
+### Checking battery health
+
+**Best practice:** check the battery before any driving or camera session, and
+whenever the motors feel weak or the board beeps continuously.
+
+```bash
+turbopi-battery            # over USB ethernet (or: ./robot-setup/connection-scripts/check-battery.sh)
+turbopi-battery --wifi     # over the robot's Wi-Fi hotspot
+```
+
+The script samples `Board.getBattery()` several times (discarding the bogus
+`~65500 mV` I²C warm-up glitch that often appears on the first read) and
+checks `vcgencmd get_throttled`. It exits `0` when healthy and `1` if the pack
+is low or under-voltage has occurred.
+
+| Idle pack voltage | Per cell (2S) | Meaning |
+|---|---|---|
+| **~8.4 V** (`8400 mV`) | ~4.2 V | Fully charged |
+| **7.8–8.3 V** | 3.9–4.15 V | Healthy — good for a full session |
+| **7.3–7.7 V** | 3.65–3.85 V | Moderate — charge soon |
+| **< 7.3 V** | < 3.65 V | Low — charge before running motors (load dips below ~7.0 V trigger the low-voltage alarm) |
+
 ### Charging
 
 The cells come **out** of the robot and into the two-bay USB charger — there
@@ -238,12 +261,13 @@ but **not** the cells.
 
 | Script | Does |
 |---|---|
-| `shell-helpers.sh` | Source from `~/.bash_profile` or `~/.zshrc` to get `turbopi-ethernet`, `turbopi-wifi`, and `turbopi-scp` |
+| `shell-helpers.sh` | Source from `~/.bash_profile` or `~/.zshrc` to get `turbopi-ethernet`, `turbopi-wifi`, `turbopi-scp`, and `turbopi-battery` |
+| `check-battery.sh` | Samples `Board.getBattery()` and `vcgencmd get_throttled` over SSH (use `--wifi` on the hotspot) |
 | `reboot-verify.sh` | Reboots the robot, waits for it, then reports disk/locale/time |
 | `verify-locale.sh` | Read-only health check over SSH |
 | `probe.sh` | Packet capture + probes, for when the robot seems unreachable |
 
-All three need `sudo` on the Mac for the ARP refresh.
+The ethernet scripts need `sudo` on the Mac when the ARP entry goes stale.
 
 ### `august-2026-lockout-recovery/`
 
