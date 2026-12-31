@@ -10,7 +10,7 @@
 # Commands provided:
 #   turbopi-ethernet              -> interactive shell over USB ethernet
 #   turbopi-ethernet 'df -h /'    -> run one command over USB ethernet
-#   turbopi-scp <file> [dest]     -> copy a file to the Pi over USB ethernet
+#   turbopi-scp [--wifi] <file> [dest] -> copy a file to the Pi (USB ethernet or --wifi)
 #   turbopi-wifi                  -> interactive shell over the robot's hotspot
 #   turbopi-wifi 'df -h /'        -> run one command over the robot's hotspot
 #   turbopi-battery [--wifi]      -> check battery pack voltage and under-voltage flags
@@ -64,17 +64,29 @@ turbopi-ethernet() {
     ssh -i "$PI_KEY" -o IdentitiesOnly=yes -o ConnectTimeout=5 "pi@$PI_IP_ETH" "$@"
 }
 
-# Copy a local file onto the robot over USB ethernet (with ARP refresh).
+# Copy a local file onto the robot over USB ethernet (default, with ARP refresh)
+# or over the robot's Wi-Fi hotspot (--wifi, no ARP refresh).
 # Destination defaults to the robot's home directory (~).
-# Usage: turbopi-scp projects/follow-the-ball/follow.py [remote-name]
+# Usage: turbopi-scp [--wifi] projects/follow-the-ball/follow.py [remote-name]
 turbopi-scp() {
+    local host
+    local use_wifi=0
+    if [ "${1:-}" = "--wifi" ]; then
+        use_wifi=1
+        shift
+    fi
     if [ $# -lt 1 ]; then
-        echo "Usage: turbopi-scp <local-file> [remote-path]" >&2
+        echo "Usage: turbopi-scp [--wifi] <local-file> [remote-path]" >&2
         return 1
     fi
     _turbopi_load_config || return 1
-    _turbopi_refresh_arp || return 1
-    scp -i "$PI_KEY" -o IdentitiesOnly=yes -o ConnectTimeout=5 "$1" "pi@$PI_IP_ETH:${2:-~}"
+    if [ "$use_wifi" -eq 1 ]; then
+        host="$PI_IP_WIFI"
+    else
+        _turbopi_refresh_arp || return 1
+        host="$PI_IP_ETH"
+    fi
+    scp -i "$PI_KEY" -o IdentitiesOnly=yes -o ConnectTimeout=5 "$1" "pi@$host:${2:-~}"
 }
 
 # Wireless route: join the robot's own hotspot ($AP_SSID, pw: hiwonder) first.

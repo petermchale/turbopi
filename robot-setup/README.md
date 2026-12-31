@@ -53,6 +53,7 @@ wlan0 MAC), factory password **`hiwonder`**. Then:
 
 ```bash
 turbopi-wifi
+turbopi-scp --wifi projects/follow-the-ball/follow.py
 ```
 
 Robot is at `192.168.149.1`. No ARP refresh, no password of any kind.
