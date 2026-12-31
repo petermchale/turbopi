@@ -5,6 +5,9 @@
 # it around. The pan and tilt servos turn the camera head to keep the object
 # in the middle of its view, and the board's RGB LEDs light up when it sees it.
 
+import ctypes
+import math
+import os
 import sys
 import time
 import signal
@@ -14,39 +17,51 @@ import yaml
 
 # HiWonder's code lives in /home/pi/TurboPi. This line tells Python where to find it.
 sys.path.append('/home/pi/TurboPi/')
-import HiwonderSDK.Board as Board
+
+# Suppress rpi_ws281x C-level stdout noise (e.g. "64, rev:0xC03140") on import.
+_devnull = os.open(os.devnull, os.O_WRONLY)
+_saved_stdout = os.dup(1)
+try:
+    os.dup2(_devnull, 1)
+    import HiwonderSDK.Board as Board
+    ctypes.CDLL(None).fflush(None)
+finally:
+    os.dup2(_saved_stdout, 1)
+    os.close(_saved_stdout)
+    os.close(_devnull)
+
 import HiwonderSDK.mecanum as mecanum
 
 # ---- Things to change and experiment with ----------------------------------
 TARGET_COLOR = 'red'    # 'red', 'green', or 'blue' (from lab_config.yaml)
-TRACK_SPEED = 3.0       # tracking responsiveness (1.5 = gentle, 3.0 = balanced, 4.5 = snappy)
-MAX_SPEED = 750         # max servo speed (us/sec) so fast moves stay smooth
+TRACK_SPEED = 4.5       # tracking responsiveness (1.5 = gentle, 3.0 = balanced, 4.5 = snappy)
+MAX_SPEED = 1150        # max servo speed (us/sec) so fast moves stay smooth
 DEAD_ZONE = 28          # pixels from center to ignore (stops the head from hunting)
 MIN_AREA = 500          # smallest coloured blob to care about (ignores tiny specks)
 POS_SMOOTHING = 0.65    # 0..1: smooths camera pixel noise (higher = faster reaction)
-VEL_SMOOTHING = 0.55    # 0..1: smooths servo acceleration (lower = softer bracket motion)
+VEL_SMOOTHING = 0.70    # 0..1: smooths servo acceleration (lower = softer bracket motion)
 SERVO_INTERVAL = 0.04   # send servo updates at 25 Hz (avoids I2C/servo chatter)
 SERVO_MOVE_MS = 55      # servo glide time (ms), slightly longer than SERVO_INTERVAL
 MIN_SERVO_STEP = 4      # ignore tiny <4 us nudges that rattle the gears
 BEEP_ON_SPOT = False    # beep once when the robot first spots the object
 BEEP_DURATION = 0.1     # beep length in seconds
 BEEP_COOLDOWN = 1.0     # minimum seconds between beeps (avoids rapid beeping on flicker)
-FOLLOW_WITH_WHEELS = True  # move the chassis to follow the object (put on floor! False = tabletop head-only)
-WHEEL_DEAD_ZONE = 180   # pan offset (us) from center before the wheels start turning
-TURN_GAIN = 0.0006      # chassis spin speed per us of pan offset
-MAX_TURN_SPEED = 0.22   # max chassis spin rate (gentle enough to stay controlled)
-TURN_SIGN = -1          # flip to 1 if the robot turns away from the object instead of toward it
+FOLLOW_WITH_WHEELS = True  # glide the chassis on its mecanum wheels (put on floor! False = tabletop head-only)
+WHEEL_DEAD_ZONE = 150   # pan offset (us) from center before the wheels start gliding sideways
+STRAFE_GAIN = 0.08      # sideways glide speed per us of pan offset
+MAX_STRAFE_SPEED = 40   # max sideways speed (0..100, gentle enough to stay controlled)
+STRAFE_SIGN = -1        # flip to 1 if the robot glides away from the object instead of toward it
 CHASE_BALL = True       # drive forward when far away and back up when too close (requires FOLLOW_WITH_WHEELS)
-TARGET_RADIUS = 70      # desired ball radius in pixels (smaller = farther away, larger = closer)
-RADIUS_DEAD_ZONE = 15   # stop driving forward/back when radius is within this many pixels of TARGET_RADIUS
-CHASE_GAIN = 0.8        # forward/back speed per pixel of radius error
+CHASE_FORWARD_RADIUS = 95   # drive forward when ball radius is smaller than this (far away)
+CHASE_BACKWARD_RADIUS = 130 # back up when ball radius is larger than this (very close)
+CHASE_GAIN = 1.0        # forward/back speed per pixel outside the comfort zone
 MAX_CHASE_SPEED = 35    # max forward/back speed (0..100, gentle for indoor floor)
-CHASE_MAX_PAN_OFF = 350 # wait to face the ball before chasing if head is panned farther than this (us)
-SEARCH_ON_LOST = True   # sweep the head left and right if the ball isn't seen for SEARCH_DELAY seconds
-SEARCH_DELAY = 3.0      # seconds without seeing the ball before starting the search sweep
-SEARCH_SPEED = 220      # head sweep speed while searching (us/sec)
+SEARCH_ON_LOST = True   # sweep the head left and right as soon as the ball is lost
+SEARCH_DELAY = 0.15     # short pause (seconds) before scanning so single-frame flickers don't trigger it
+SEARCH_SPEED = 900      # fast head sweep speed while searching (us/sec)
 SEARCH_PAN_MIN = 1000   # left/right sweep limits (us), inside PAN_MIN..PAN_MAX
 SEARCH_PAN_MAX = 2000
+SEARCH_SPIN_SPEED = 0.22  # chassis spin speed while searching (requires FOLLOW_WITH_WHEELS; 0 = head-only)
 # ----------------------------------------------------------------------------
 
 WIDTH, HEIGHT = 640, 480
@@ -88,23 +103,28 @@ last_sent_tilt = CENTER_TILT
 last_sent_pan = CENTER_PAN
 chassis = mecanum.MecanumChassis()
 last_speed = 0
+last_dir = 0
 last_spin = 0.0
 cap = None
 
 
-def set_wheels(speed=0.0, spin=0.0):
-    """Drive forward/back (+speed/-speed) and/or spin in place, avoiding redundant I2C writes."""
-    global last_speed, last_spin
-    speed = 0 if abs(speed) < 5 else int(round(speed))
+def set_wheels(vx=0.0, vy=0.0, spin=0.0):
+    """Glide the chassis (+vx=right, +vy=forward) and/or spin in place, avoiding redundant I2C writes."""
+    global last_speed, last_dir, last_spin
+    speed = math.hypot(vx, vy)
+    speed = 0 if speed < 8 else int(round(min(speed, max(MAX_STRAFE_SPEED, MAX_CHASE_SPEED))))
+    direction = 90 if speed == 0 else int(round(math.degrees(math.atan2(vy, vx)) % 360))
     spin = 0.0 if abs(spin) < 0.02 else round(spin, 2)
-    if speed == last_speed and spin == last_spin:
+    angle_diff = abs(direction - last_dir)
+    angle_diff = min(angle_diff, 360 - angle_diff)
+    if speed == last_speed and spin == last_spin and (speed == 0 or angle_diff < 3):
         return
     if speed == 0 and spin == 0.0:
         chassis.set_velocity(0, 0, 0)
     else:
-        direction = 90 if speed >= 0 else 270
-        chassis.set_velocity(abs(speed), direction, spin)
+        chassis.set_velocity(speed, direction, spin)
     last_speed = speed
+    last_dir = direction
     last_spin = spin
 
 
@@ -215,6 +235,7 @@ buzzer_off_time = None
 seeing = False
 searching = False
 search_dir = 1
+search_spin = 0.0
 failed_reads = 0
 smooth_x = None
 smooth_y = None
@@ -297,29 +318,29 @@ while True:
 
         update_servos(now)
 
-        # Turn the chassis to face the object and optionally chase it forward/back.
+        # Glide the chassis sideways on its mecanum wheels (no turning) and optionally chase forward/back.
         if FOLLOW_WITH_WHEELS:
             pan_offset = pan - CENTER_PAN
             if abs(pan_offset) > WHEEL_DEAD_ZONE:
-                spin = clamp(TURN_SIGN * pan_offset * TURN_GAIN, -MAX_TURN_SPEED, MAX_TURN_SPEED)
+                vx = clamp(STRAFE_SIGN * pan_offset * STRAFE_GAIN, -MAX_STRAFE_SPEED, MAX_STRAFE_SPEED)
             else:
-                spin = 0.0
+                vx = 0.0
 
-            speed = 0.0
-            if CHASE_BALL and abs(pan_offset) <= CHASE_MAX_PAN_OFF:
-                radius_err = TARGET_RADIUS - smooth_radius
-                if abs(radius_err) > RADIUS_DEAD_ZONE:
-                    speed = clamp(radius_err * CHASE_GAIN, -MAX_CHASE_SPEED, MAX_CHASE_SPEED)
+            vy = 0.0
+            if CHASE_BALL:
+                if smooth_radius < CHASE_FORWARD_RADIUS:
+                    vy = clamp((CHASE_FORWARD_RADIUS - smooth_radius) * CHASE_GAIN, 0, MAX_CHASE_SPEED)
+                elif smooth_radius > CHASE_BACKWARD_RADIUS:
+                    vy = -clamp((smooth_radius - CHASE_BACKWARD_RADIUS) * CHASE_GAIN, 0, MAX_CHASE_SPEED)
 
-            set_wheels(speed, spin)
+            set_wheels(vx, vy)
 
         if now - last_print > 0.4:
-            print(f'Seeing {TARGET_COLOR} at ({int(smooth_x):3d}, {int(smooth_y):3d})  size={int(smooth_radius):3d}  pan={last_sent_pan} tilt={last_sent_tilt} spd={last_speed:+3d} spin={last_spin:+.2f}')
+            print(f'Seeing {TARGET_COLOR} at ({int(smooth_x):3d}, {int(smooth_y):3d})  size={int(smooth_radius):3d}  pan={last_sent_pan} tilt={last_sent_tilt} spd={last_speed:2d} dir={last_dir:3d}°')
             last_print = now
     else:
         vel_pan = 0.0
         vel_tilt = 0.0
-        set_wheels(0, 0.0)
         if seeing:
             set_leds(0, 0, 0)
             seeing = False
@@ -327,14 +348,21 @@ while True:
             print(f'Lost {TARGET_COLOR} — looking...')
             last_print = now
 
-        # After SEARCH_DELAY seconds without seeing the ball, slowly sweep the head left and right.
+        # As soon as SEARCH_DELAY elapses, scan the head fast and spin the chassis to refind the ball.
         if SEARCH_ON_LOST and (now - last_seen_time >= SEARCH_DELAY):
             if not searching:
                 searching = True
                 search_dir = -1 if pan > CENTER_PAN else 1
+                # Spin toward the side where the ball was last seen.
+                search_spin = -SEARCH_SPIN_SPEED if pan > CENTER_PAN else SEARCH_SPIN_SPEED
                 print(f'Searching for {TARGET_COLOR}...')
 
-            # Gently bring tilt back toward level while sweeping horizontally.
+            if FOLLOW_WITH_WHEELS and SEARCH_SPIN_SPEED > 0:
+                set_wheels(0, 0, search_spin)
+            else:
+                set_wheels(0, 0, 0)
+
+            # Bring tilt back toward level while sweeping horizontally.
             tilt_err = CENTER_TILT - tilt
             max_tilt_step = SEARCH_SPEED * dt
             if abs(tilt_err) <= max_tilt_step:
@@ -351,3 +379,5 @@ while True:
                 search_dir = 1
 
             update_servos(now)
+        else:
+            set_wheels(0, 0, 0)

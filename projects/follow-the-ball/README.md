@@ -6,11 +6,12 @@ The robot watches through its camera for a brightly coloured object (red by
 default). When it spots one, it lights up its RGB LEDs in that colour,
 optionally beeps (`BEEP_ON_SPOT`, off by default), and turns its camera head
 (pan and tilt servos) to follow the object as you move it around. When the
-head pans far left or right, the wheels spin the chassis to face the object,
-and with `CHASE_BALL = True` the robot drives forward when the object is far
-away and backs up when it gets too close (`FOLLOW_WITH_WHEELS = False`
-disables all wheel motion for tabletop mode). If it loses sight of the object
-for 3 seconds, the head slowly sweeps left and right to search for it.
+head pans far left or right, the mecanum wheels glide the chassis sideways
+(without turning) to line up with the object, and with `CHASE_BALL = True`
+the robot also drives forward when the object is far away and backs up when
+it gets too close (`FOLLOW_WITH_WHEELS = False` disables all wheel motion for
+tabletop mode). As soon as it loses sight of the object, the head scans left
+and right quickly while the robot spins in place to find it again.
 
 ## How do you run it?
 
@@ -44,7 +45,7 @@ for 3 seconds, the head slowly sweeps left and right to search for it.
 2. Copy the file if you changed it:
 
    ```bash
-   scp -i ~/.ssh/turbopi_ed25519 projects/follow-the-ball/follow.py pi@192.168.149.1:~/follow.py
+   turbopi-scp --wifi projects/follow-the-ball/follow.py
    ```
 
 3. Log in with `turbopi-wifi`, then run `sudo python3 follow.py`.
@@ -75,17 +76,19 @@ for 3 seconds, the head slowly sweeps left and right to search for it.
      roughly `11` µs ≈ 1°.)*
 4. If `FOLLOW_WITH_WHEELS` is `True` and the head pans more than
    `WHEEL_DEAD_ZONE` µs off-center, `mecanum.MecanumChassis().set_velocity(...)`
-   spins the chassis to bring the body back in line with the head. When
-   `CHASE_BALL` is also `True` (and the head isn't panned too far to the side),
-   it compares the blob's smoothed `radius` against `TARGET_RADIUS` to drive
-   forward (direction `90`) when the ball is far away and back up (direction
-   `270`) when it gets too close. If `BEEP_ON_SPOT` is `True`, a short
-   non-blocking beep sounds the first time the object is spotted (with a
-   cooldown so brief flickers don't spam-beep).
-5. If no matching blob is seen for `SEARCH_DELAY` seconds (3 s) and
-   `SEARCH_ON_LOST` is `True`, the head gently levels its tilt and sweeps left
-   and right between `SEARCH_PAN_MIN` and `SEARCH_PAN_MAX` until it spots the
-   object again.
+   glides the chassis sideways (`0°` right / `180°` left) without rotating to
+   line the body up with the object. When `CHASE_BALL` is also `True`, it
+   combines that sideways glide with forward (`90°`) or backward (`270°`)
+   motion based on the blob's smoothed `radius` (`CHASE_FORWARD_RADIUS` /
+   `CHASE_BACKWARD_RADIUS`), gliding smoothly in any direction. If
+   `BEEP_ON_SPOT` is `True`, a short non-blocking beep sounds the first time
+   the object is spotted (with a cooldown so brief flickers don't spam-beep).
+5. As soon as no matching blob is seen for `SEARCH_DELAY` seconds (`0.15` s) and
+   `SEARCH_ON_LOST` is `True`, the head levels its tilt and scans quickly left
+   and right between `SEARCH_PAN_MIN` and `SEARCH_PAN_MAX` (`SEARCH_SPEED = 900`
+   µs/s) while the chassis rotates in place (`SEARCH_SPIN_SPEED = 0.22`, when
+   `FOLLOW_WITH_WHEELS` is `True`) toward the side where the object was last
+   seen until it spots it again.
 
 ## Challenges, easiest first
 
@@ -98,14 +101,14 @@ for 3 seconds, the head slowly sweeps left and right to search for it.
    seen the ball for 3 seconds.~~
    *(Implemented — controlled by `SEARCH_ON_LOST`, `SEARCH_DELAY`,
    `SEARCH_SPEED`, `SEARCH_PAN_MIN`, and `SEARCH_PAN_MAX`.)*
-5. ~~**Follow with the wheels too:** turn the robot's chassis to face the ball.~~
-   *(Implemented — controlled by `FOLLOW_WITH_WHEELS`, `WHEEL_DEAD_ZONE`,
-   `TURN_GAIN`, and `MAX_TURN_SPEED`.)*
+5. ~~**Follow with the wheels too:** move the robot's chassis to follow the ball.~~
+   *(Implemented — glides sideways on the mecanum wheels without rotating,
+   controlled by `FOLLOW_WITH_WHEELS`, `WHEEL_DEAD_ZONE`, `STRAFE_GAIN`,
+   `MAX_STRAFE_SPEED`, and `STRAFE_SIGN`.)*
 6. ~~**Chase the ball:** use the blob's `radius` to drive forward when the ball
    is far away (small radius) and back up when it gets too close (large radius).~~
-   *(Implemented — controlled by `CHASE_BALL`, `TARGET_RADIUS`,
-   `RADIUS_DEAD_ZONE`, `CHASE_GAIN`, `MAX_CHASE_SPEED`, and
-   `CHASE_MAX_PAN_OFF`.)*
+   *(Implemented — controlled by `CHASE_BALL`, `CHASE_FORWARD_RADIUS`,
+   `CHASE_BACKWARD_RADIUS`, `CHASE_GAIN`, and `MAX_CHASE_SPEED`.)*
 
 ## What did we learn?
 
