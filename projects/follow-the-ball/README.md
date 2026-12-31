@@ -6,9 +6,11 @@ The robot watches through its camera for a brightly coloured object (red by
 default). When it spots one, it lights up its RGB LEDs in that colour,
 optionally beeps (`BEEP_ON_SPOT`, off by default), and turns its camera head
 (pan and tilt servos) to follow the object as you move it around. When the
-head pans far left or right, the wheels spin the chassis in place to face the
-object (`FOLLOW_WITH_WHEELS = True`; set it to `False` for head-only tabletop
-mode).
+head pans far left or right, the wheels spin the chassis to face the object,
+and with `CHASE_BALL = True` the robot drives forward when the object is far
+away and backs up when it gets too close (`FOLLOW_WITH_WHEELS = False`
+disables all wheel motion for tabletop mode). If it loses sight of the object
+for 3 seconds, the head slowly sweeps left and right to search for it.
 
 ## How do you run it?
 
@@ -73,9 +75,17 @@ mode).
      roughly `11` µs ≈ 1°.)*
 4. If `FOLLOW_WITH_WHEELS` is `True` and the head pans more than
    `WHEEL_DEAD_ZONE` µs off-center, `mecanum.MecanumChassis().set_velocity(...)`
-   spins the chassis in place to bring the body back in line with the head.
-   If `BEEP_ON_SPOT` is `True`, a short non-blocking beep sounds the first time
-   the object is spotted (with a cooldown so brief flickers don't spam-beep).
+   spins the chassis to bring the body back in line with the head. When
+   `CHASE_BALL` is also `True` (and the head isn't panned too far to the side),
+   it compares the blob's smoothed `radius` against `TARGET_RADIUS` to drive
+   forward (direction `90`) when the ball is far away and back up (direction
+   `270`) when it gets too close. If `BEEP_ON_SPOT` is `True`, a short
+   non-blocking beep sounds the first time the object is spotted (with a
+   cooldown so brief flickers don't spam-beep).
+5. If no matching blob is seen for `SEARCH_DELAY` seconds (3 s) and
+   `SEARCH_ON_LOST` is `True`, the head gently levels its tilt and sweeps left
+   and right between `SEARCH_PAN_MIN` and `SEARCH_PAN_MAX` until it spots the
+   object again.
 
 ## Challenges, easiest first
 
@@ -84,13 +94,18 @@ mode).
    `6.0`)? What happens if you make it very small (like `0.8`)?
 3. ~~Make the robot **beep once** the first moment it spots the ball.~~
    *(Implemented — set `BEEP_ON_SPOT = True` in `follow.py` to enable.)*
-4. Make the head **search** by slowly sweeping left and right when it hasn't
-   seen the ball for 3 seconds.
+4. ~~Make the head **search** by slowly sweeping left and right when it hasn't
+   seen the ball for 3 seconds.~~
+   *(Implemented — controlled by `SEARCH_ON_LOST`, `SEARCH_DELAY`,
+   `SEARCH_SPEED`, `SEARCH_PAN_MIN`, and `SEARCH_PAN_MAX`.)*
 5. ~~**Follow with the wheels too:** turn the robot's chassis to face the ball.~~
    *(Implemented — controlled by `FOLLOW_WITH_WHEELS`, `WHEEL_DEAD_ZONE`,
    `TURN_GAIN`, and `MAX_TURN_SPEED`.)*
-6. **Chase the ball:** use the blob's `radius` to drive forward when the ball
-   is far away (small radius) and back up when it gets too close (large radius).
+6. ~~**Chase the ball:** use the blob's `radius` to drive forward when the ball
+   is far away (small radius) and back up when it gets too close (large radius).~~
+   *(Implemented — controlled by `CHASE_BALL`, `TARGET_RADIUS`,
+   `RADIUS_DEAD_ZONE`, `CHASE_GAIN`, `MAX_CHASE_SPEED`, and
+   `CHASE_MAX_PAN_OFF`.)*
 
 ## What did we learn?
 
