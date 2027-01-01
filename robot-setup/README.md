@@ -39,7 +39,11 @@ turbopi-ethernet 'df -h /'    # run one command
 
 Requires: the USB ethernet adapter plugged in, and macOS **Internet Sharing**
 on (System Settings → General → Sharing), sharing **from Wi-Fi** to **USB
-10/100/1000 LAN**. Robot is at `192.168.2.2`.
+10/100/1000 LAN**. Robot is normally at `192.168.2.2`; if macOS DHCP was slow
+at boot and the Pi fell back to its `turbopi_rescue` static profile
+(`192.168.2.50`), `turbopi-ethernet`, `turbopi-scp`, and `turbopi-battery`
+fall back to `192.168.2.50` automatically. (`turbopi-scp` copies both single
+files and whole project folders.)
 
 It will ask for your **Mac** password, clearly labelled. That is for an ARP
 refresh, explained below — it is *not* the robot's password.

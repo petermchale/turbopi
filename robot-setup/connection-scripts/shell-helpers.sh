@@ -113,7 +113,7 @@ turbopi-scp() {
     else
         host="$(_turbopi_resolve_eth_host)" || return 1
     fi
-    scp -i "$PI_KEY" -o IdentitiesOnly=yes -o ConnectTimeout=5 "$1" "pi@$host:${2:-~}"
+    scp -r -i "$PI_KEY" -o IdentitiesOnly=yes -o ConnectTimeout=5 "$1" "pi@$host:${2:-~}"
 }
 
 # Wireless route: join the robot's own hotspot ($AP_SSID, pw: hiwonder) first.
