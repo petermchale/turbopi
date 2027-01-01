@@ -41,27 +41,55 @@ _turbopi_load_config() {
 # Flushing the ARP entry clears it so macOS re-resolves over the bridge.
 # Never use `arp -s` here: without an explicit bridge scope it pins a static
 # route on en0 (Wi-Fi) and breaks ethernet connectivity. Not needed on Linux.
-_turbopi_refresh_arp() {
+_turbopi_flush_arp() {
     if [ "$(uname -s)" = "Darwin" ]; then
-        if ping -c 1 -W 1000 "$PI_IP_ETH" >/dev/null 2>&1; then
-            return 0
-        fi
         sudo -p "[MAC password, for the ARP refresh - not the robot's] " \
             sh -c '
-                arp -d "$1" >/dev/null 2>&1 || true
-                for iface in $(arp -an | awk -v ip="($1)" '\''$2 == ip { for (i=1; i<=NF; i++) if ($i == "on") print $(i+1) }'\''); do
-                    arp -d "$1" ifscope "$iface" >/dev/null 2>&1 || true
+                for ip in "$@"; do
+                    arp -d "$ip" >/dev/null 2>&1 || true
+                    for iface in $(arp -an | awk -v ip="($ip)" '\''$2 == ip { for (i=1; i<=NF; i++) if ($i == "on") print $(i+1) }'\''); do
+                        arp -d "$ip" ifscope "$iface" >/dev/null 2>&1 || true
+                    done
                 done
-            ' _ "$PI_IP_ETH" || return 1
+            ' _ "$@" || return 1
     fi
 }
 
-# Wired route: USB ethernet + macOS Internet Sharing. Robot at $PI_IP_ETH.
+# Resolve which ethernet IP the Pi is currently answering on:
+# normal DHCP ($PI_IP_ETH, 192.168.2.2) first, or the dhcpcd fallback profile
+# ($PI_IP_RESCUE, default 192.168.2.50) if macOS DHCP was slow at boot.
+_turbopi_resolve_eth_host() {
+    local rescue="${PI_IP_RESCUE:-192.168.2.50}"
+    if ping -c 1 -W 1000 "$PI_IP_ETH" >/dev/null 2>&1; then
+        printf '%s\n' "$PI_IP_ETH"
+        return 0
+    fi
+    if [ "$rescue" != "$PI_IP_ETH" ] && ping -c 1 -W 1000 "$rescue" >/dev/null 2>&1; then
+        echo "[turbopi: using rescue IP $rescue]" >&2
+        printf '%s\n' "$rescue"
+        return 0
+    fi
+    _turbopi_flush_arp "$PI_IP_ETH" "$rescue" || return 1
+    if ping -c 1 -W 1000 "$PI_IP_ETH" >/dev/null 2>&1; then
+        printf '%s\n' "$PI_IP_ETH"
+        return 0
+    fi
+    if [ "$rescue" != "$PI_IP_ETH" ] && ping -c 1 -W 1000 "$rescue" >/dev/null 2>&1; then
+        echo "[turbopi: using rescue IP $rescue]" >&2
+        printf '%s\n' "$rescue"
+        return 0
+    fi
+    printf '%s\n' "$PI_IP_ETH"
+}
+
+# Wired route: USB ethernet + macOS Internet Sharing. Robot at $PI_IP_ETH
+# (with automatic fallback to $PI_IP_RESCUE if dhcpcd fell back at boot).
 # The robot HAS internet on this route (NAT through the Mac).
 turbopi-ethernet() {
+    local host
     _turbopi_load_config || return 1
-    _turbopi_refresh_arp || return 1
-    ssh -i "$PI_KEY" -o IdentitiesOnly=yes -o ConnectTimeout=5 "pi@$PI_IP_ETH" "$@"
+    host="$(_turbopi_resolve_eth_host)" || return 1
+    ssh -i "$PI_KEY" -o IdentitiesOnly=yes -o ConnectTimeout=5 "pi@$host" "$@"
 }
 
 # Copy a local file onto the robot over USB ethernet (default, with ARP refresh)
@@ -83,8 +111,7 @@ turbopi-scp() {
     if [ "$use_wifi" -eq 1 ]; then
         host="$PI_IP_WIFI"
     else
-        _turbopi_refresh_arp || return 1
-        host="$PI_IP_ETH"
+        host="$(_turbopi_resolve_eth_host)" || return 1
     fi
     scp -i "$PI_KEY" -o IdentitiesOnly=yes -o ConnectTimeout=5 "$1" "pi@$host:${2:-~}"
 }
