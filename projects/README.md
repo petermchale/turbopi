@@ -6,7 +6,7 @@ Things we build with the robot. One directory per project.
 |---|---|
 | [`drive-a-square/`](drive-a-square/) | Drives around a square without turning around, using the mecanum wheels to slide sideways. |
 | [`follow-the-ball/`](follow-the-ball/) | Uses the camera, pan/tilt servos, and wheels to follow a brightly coloured object, lighting up the RGB LEDs when it sees it. |
-| `live-video-feed/` *(planned)* | Streams a live video feed from the robot's camera to a browser on the Mac. |
+| [`live-video-feed/`](live-video-feed/) | Streams live video from the robot's camera to a browser, with FPV mecanum driving, pan/tilt look-around, RGB LEDs, horn, snapshots, and live battery status. |
 
 ## Adding one
 
